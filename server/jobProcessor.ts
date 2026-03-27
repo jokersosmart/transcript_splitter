@@ -100,6 +100,8 @@ async function processJob(jobId: number, fileBuffer: Buffer, mimeType: string, f
           startLine: seg.startLine,
           endLine: seg.endLine,
           charCount: seg.charCount,
+          estimatedMinutes: Math.round((seg as any).estimatedMinutes * 10) / 10,
+          summaryStructured: (seg as any).summaryStructured || null,
         };
       })
     );

@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Loader2, ChevronDown, ChevronRight, Download, FileText, ArrowLeft } from "lucide-react";
+import { Loader2, ChevronDown, ChevronRight, Download, FileText, ArrowLeft, Presentation } from "lucide-react";
 import { Link } from "wouter";
 
 export default function JobResult() {
@@ -100,23 +100,31 @@ export default function JobResult() {
                 )}
               </div>
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
-                  <Download className="w-3.5 h-3.5" />
-                  下載
-                  <ChevronDown className="w-3 h-3" />
+            <div className="flex items-center gap-2">
+              <Link href={`/jobs/${jobId}/presentation`}>
+                <Button size="sm" className="gap-1.5 shrink-0">
+                  <Presentation className="w-3.5 h-3.5" />
+                  播放摘要動畫
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => handleDownload("json")}>
-                  下載 JSON（完整資料）
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleDownload("txt")}>
-                  下載 TXT（純文本）
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              </Link>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
+                    <Download className="w-3.5 h-3.5" />
+                    下載
+                    <ChevronDown className="w-3 h-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => handleDownload("json")}>
+                    下載 JSON（完整資料）
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleDownload("txt")}>
+                    下載 TXT（純文本）
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
 

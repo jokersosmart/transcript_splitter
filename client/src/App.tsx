@@ -9,6 +9,7 @@ import Upload from "./pages/Upload";
 import JobStatus from "./pages/JobStatus";
 import JobResult from "./pages/JobResult";
 import History from "./pages/History";
+import SummaryPresentation from "./pages/SummaryPresentation";
 
 function Router() {
   return (
@@ -18,6 +19,7 @@ function Router() {
       <Route path="/jobs/:id/status" component={JobStatus} />
       <Route path="/jobs/:id/result" component={JobResult} />
       <Route path="/history" component={History} />
+      <Route path="/jobs/:id/presentation" component={SummaryPresentation} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

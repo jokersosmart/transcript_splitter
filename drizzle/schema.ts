@@ -91,6 +91,10 @@ export const jobSegments = mysqlTable("job_segments", {
   endLine: int("endLine"),
   /** 段落字數 */
   charCount: int("charCount"),
+  /** 估算說話時長（分鐘，基於 150字/分鐘） */
+  estimatedMinutes: int("estimatedMinutes"),
+  /** 結構化摘要 JSON 字串（headline, keyPoints, decisions, keywords） */
+  summaryStructured: text("summaryStructured"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
