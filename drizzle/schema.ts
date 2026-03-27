@@ -1,17 +1,16 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import {
+  int,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+  bigint,
+  json,
+} from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +24,75 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * jobs: 每次逐字稿處理任務
+ */
+export const jobs = mysqlTable("jobs", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  /** 原始文件名稱 */
+  originalFilename: varchar("originalFilename", { length: 512 }).notNull(),
+  /** 文件 MIME 類型 */
+  mimeType: varchar("mimeType", { length: 128 }).notNull(),
+  /** S3 原始文件 key */
+  fileKey: varchar("fileKey", { length: 1024 }),
+  /** S3 原始文件 URL */
+  fileUrl: text("fileUrl"),
+  /** 文件大小（bytes） */
+  fileSize: bigint("fileSize", { mode: "number" }),
+  /** 處理狀態 */
+  status: mysqlEnum("status", ["pending", "processing", "completed", "failed"])
+    .default("pending")
+    .notNull(),
+  /** 處理進度 0-100 */
+  progress: int("progress").default(0).notNull(),
+  /** 進度描述訊息 */
+  progressMessage: varchar("progressMessage", { length: 512 }),
+  /** 使用者手動指定的主題/議程（可為空，空則 AI 自動分析） */
+  userTopics: text("userTopics"),
+  /** 偵測到的語言 */
+  detectedLanguage: varchar("detectedLanguage", { length: 32 }),
+  /** 切割後的段落數量 */
+  segmentCount: int("segmentCount").default(0),
+  /** 錯誤訊息 */
+  errorMessage: text("errorMessage"),
+  /** 處理開始時間 */
+  startedAt: timestamp("startedAt"),
+  /** 處理完成時間 */
+  completedAt: timestamp("completedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Job = typeof jobs.$inferSelect;
+export type InsertJob = typeof jobs.$inferInsert;
+
+/**
+ * job_segments: 每個任務切割出的段落
+ */
+export const jobSegments = mysqlTable("job_segments", {
+  id: int("id").autoincrement().primaryKey(),
+  jobId: int("jobId").notNull(),
+  /** 段落順序（從 1 開始） */
+  order: int("order").notNull(),
+  /** 主題標題 */
+  title: varchar("title", { length: 512 }).notNull(),
+  /** 段落原始文本（存 S3，此欄位存 S3 URL） */
+  contentUrl: text("contentUrl"),
+  /** S3 key */
+  contentKey: varchar("contentKey", { length: 1024 }),
+  /** 段落文本（短段落直接存 DB，長段落存 S3） */
+  contentInline: text("contentInline"),
+  /** AI 生成的摘要 */
+  summary: text("summary"),
+  /** 段落起始行號（估算） */
+  startLine: int("startLine"),
+  /** 段落結束行號（估算） */
+  endLine: int("endLine"),
+  /** 段落字數 */
+  charCount: int("charCount"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type JobSegment = typeof jobSegments.$inferSelect;
+export type InsertJobSegment = typeof jobSegments.$inferInsert;
