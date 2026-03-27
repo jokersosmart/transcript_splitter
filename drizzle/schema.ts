@@ -100,3 +100,29 @@ export const jobSegments = mysqlTable("job_segments", {
 
 export type JobSegment = typeof jobSegments.$inferSelect;
 export type InsertJobSegment = typeof jobSegments.$inferInsert;
+
+/**
+ * segment_translations: 段落翻譯快取
+ */
+export const segmentTranslations = mysqlTable("segment_translations", {
+  id: int("id").autoincrement().primaryKey(),
+  segmentId: int("segmentId").notNull(),
+  /** 目標語言代碼 */
+  targetLang: varchar("targetLang", { length: 10 }).notNull(),
+  /** 翻譯後的標題 */
+  translatedTitle: varchar("translatedTitle", { length: 512 }),
+  /** 翻譯後的摘要 */
+  translatedSummary: text("translatedSummary"),
+  /** 翻譯後的結構化摘要 JSON */
+  translatedSummaryStructured: text("translatedSummaryStructured"),
+  /** 翻譯後的內容（短段落直接存 DB） */
+  translatedContentInline: text("translatedContentInline"),
+  /** 翻譯後的內容 S3 URL（長段落存 S3） */
+  translatedContentUrl: text("translatedContentUrl"),
+  /** 翻譯後的內容 S3 key */
+  translatedContentKey: varchar("translatedContentKey", { length: 1024 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type SegmentTranslation = typeof segmentTranslations.$inferSelect;
+export type InsertSegmentTranslation = typeof segmentTranslations.$inferInsert;

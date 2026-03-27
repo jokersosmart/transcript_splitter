@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `segment_translations` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`segmentId` int NOT NULL,\n\t`targetLang` varchar(10) NOT NULL,\n\t`translatedTitle` varchar(512),\n\t`translatedSummary` text,\n\t`translatedSummaryStructured` text,\n\t`translatedContentInline` text,\n\t`translatedContentUrl` text,\n\t`translatedContentKey` varchar(1024),\n\t`createdAt` timestamp NOT NULL DEFAULT (now()),\n\tCONSTRAINT `segment_translations_id` PRIMARY KEY(`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway05.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 3xUrPhMAz35ZJSV.root --database jrXwedhoR3tApMNQGudzuq --execute CREATE TABLE IF NOT EXISTS `segment_translations` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`segmentId` int NOT NULL,\n\t`targetLang` varchar(10) NOT NULL,\n\t`translatedTitle` varchar(512),\n\t`translatedSummary` text,\n\t`translatedSummaryStructured` text,\n\t`translatedContentInline` text,\n\t`translatedContentUrl` text,\n\t`translatedContentKey` varchar(1024),\n\t`createdAt` timestamp NOT NULL DEFAULT (now()),\n\tCONSTRAINT `segment_translations_id` PRIMARY KEY(`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1658
+}

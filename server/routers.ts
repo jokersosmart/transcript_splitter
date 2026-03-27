@@ -15,6 +15,14 @@ import { storagePut } from "./storage";
 import { nanoid } from "nanoid";
 import express from "express";
 import multer from "multer";
+import {
+  SUPPORTED_LANGUAGES,
+  isValidLang,
+  translateSegment,
+  translateJob,
+  getCachedTranslation,
+  type LangCode,
+} from "./translator";
 
 // ─── Multer 設定（記憶體儲存，最大 200MB） ───────────────────────────────────
 const upload = multer({
@@ -74,6 +82,105 @@ export const appRouter = router({
         const db = await getDb();
         if (db) await db.delete(jobs).where(eq(jobs.id, input.id));
         return { success: true };
+      }),
+  }),
+
+  translation: router({
+    /** 取得支援的語言列表 */
+    languages: publicProcedure.query(() => {
+      return Object.entries(SUPPORTED_LANGUAGES).map(([code, name]) => ({
+        code,
+        name,
+      }));
+    }),
+
+    /** 翻譯單個段落 */
+    translateSegment: protectedProcedure
+      .input(
+        z.object({
+          segmentId: z.number(),
+          targetLang: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!isValidLang(input.targetLang)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `不支援的語言: ${input.targetLang}`,
+          });
+        }
+        // 驗證權限
+        const { getDb } = await import("./db");
+        const { jobSegments, jobs } = await import("../drizzle/schema");
+        const { eq } = await import("drizzle-orm");
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const segs = await db
+          .select()
+          .from(jobSegments)
+          .where(eq(jobSegments.id, input.segmentId))
+          .limit(1);
+        if (!segs[0]) throw new TRPCError({ code: "NOT_FOUND" });
+        const jobRows = await db
+          .select()
+          .from(jobs)
+          .where(eq(jobs.id, segs[0].jobId))
+          .limit(1);
+        if (!jobRows[0] || jobRows[0].userId !== ctx.user.id) {
+          throw new TRPCError({ code: "FORBIDDEN" });
+        }
+
+        const result = await translateSegment(
+          input.segmentId,
+          input.targetLang as LangCode
+        );
+        return result;
+      }),
+
+    /** 翻譯整個任務的所有段落 */
+    translateJob: protectedProcedure
+      .input(
+        z.object({
+          jobId: z.number(),
+          targetLang: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!isValidLang(input.targetLang)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `不支援的語言: ${input.targetLang}`,
+          });
+        }
+        const job = await getJobById(input.jobId);
+        if (!job) throw new TRPCError({ code: "NOT_FOUND" });
+        if (job.userId !== ctx.user.id)
+          throw new TRPCError({ code: "FORBIDDEN" });
+
+        await translateJob(input.jobId, input.targetLang as LangCode);
+        return { success: true };
+      }),
+
+    /** 取得某段落的已快取翻譯 */
+    getTranslation: protectedProcedure
+      .input(
+        z.object({
+          segmentId: z.number(),
+          targetLang: z.string(),
+        })
+      )
+      .query(async ({ input }) => {
+        if (!isValidLang(input.targetLang)) return null;
+        const cached = await getCachedTranslation(
+          input.segmentId,
+          input.targetLang as LangCode
+        );
+        if (!cached) return null;
+        return {
+          translatedTitle: cached.translatedTitle,
+          translatedSummary: cached.translatedSummary,
+          translatedSummaryStructured: cached.translatedSummaryStructured,
+        };
       }),
   }),
 });

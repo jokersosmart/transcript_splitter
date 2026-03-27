@@ -1,10 +1,17 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, useLocation } from "wouter";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useParams, useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   X, ChevronLeft, ChevronRight, Play, Pause,
-  Clock, CheckCircle2, Lightbulb, Tag
+  Clock, CheckCircle2, Lightbulb, Tag, Globe, Loader2,
 } from "lucide-react";
 
 // ─── 型別 ───────────────────────────────────────────────────────────────────
@@ -25,10 +32,17 @@ interface SegmentData {
   estimatedMinutes: number | null;
 }
 
+interface TranslatedData {
+  title: string;
+  summary: string;
+  structured: string | null;
+}
+
 // ─── 動畫 Hook ───────────────────────────────────────────────────────────────
 
 function useStaggeredReveal(items: string[], delay = 350) {
   const [visibleCount, setVisibleCount] = useState(0);
+  const key = items.join("|");
 
   useEffect(() => {
     setVisibleCount(0);
@@ -38,7 +52,7 @@ function useStaggeredReveal(items: string[], delay = 350) {
       timers.push(setTimeout(() => setVisibleCount(i + 1), delay * (i + 1)));
     });
     return () => timers.forEach(clearTimeout);
-  }, [items.join("|"), delay]);
+  }, [key, delay]);
 
   return visibleCount;
 }
@@ -50,11 +64,13 @@ function SegmentCard({
   index,
   total,
   isActive,
+  translated,
 }: {
   seg: SegmentData;
   index: number;
   total: number;
   isActive: boolean;
+  translated?: TranslatedData | null;
 }) {
   const [entered, setEntered] = useState(false);
 
@@ -64,16 +80,21 @@ function SegmentCard({
     return () => clearTimeout(t);
   }, [isActive]);
 
+  const displayTitle = translated?.title || seg.title;
+
+  // Parse structured summary
   let structured: StructuredSummary | null = null;
-  if (seg.summaryStructured) {
-    try { structured = JSON.parse(seg.summaryStructured); } catch { /* ignore */ }
+  const structuredSource = translated?.structured || seg.summaryStructured;
+  if (structuredSource) {
+    try { structured = JSON.parse(structuredSource); } catch { /* ignore */ }
   }
 
-  // 若無結構化摘要，嘗試從純文本解析
-  if (!structured && seg.summary) {
-    const lines = seg.summary.split("\n").filter(Boolean);
+  // Fallback: parse from plain summary
+  const displaySummary = translated?.summary || seg.summary;
+  if (!structured && displaySummary) {
+    const lines = displaySummary.split("\n").filter(Boolean);
     structured = {
-      headline: lines[0] || seg.title,
+      headline: lines[0] || displayTitle,
       keyPoints: lines.filter(l => l.startsWith("・")).map(l => l.slice(1).trim()),
       decisions: lines.filter(l => l.startsWith("✓")).map(l => l.slice(1).trim()),
       keywords: [],
@@ -138,7 +159,7 @@ function SegmentCard({
             }}
           >
             <h1 className="text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight leading-tight text-balance">
-              {seg.title}
+              {displayTitle}
             </h1>
           </div>
 
@@ -263,17 +284,28 @@ export default function SummaryPresentation() {
   const params = useParams<{ id: string }>();
   const jobId = parseInt(params.id || "0");
   const [, navigate] = useLocation();
+  const searchStr = useSearch();
+  const searchParams = useMemo(() => new URLSearchParams(searchStr), [searchStr]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [autoPlaySeconds, setAutoPlaySeconds] = useState(12);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // 語言狀態
+  const initialLang = searchParams.get("lang") || "original";
+  const [targetLang, setTargetLang] = useState(initialLang);
+  const [translating, setTranslating] = useState(false);
+  const [translations, setTranslations] = useState<Record<number, TranslatedData>>({});
+
   const { data: job } = trpc.jobs.get.useQuery({ id: jobId }, { enabled: !!jobId });
   const { data: segments, isLoading } = trpc.jobs.segments.useQuery(
     { jobId },
     { enabled: !!jobId }
   );
+  const { data: languages } = trpc.translation.languages.useQuery();
+
+  const translateSegmentMutation = trpc.translation.translateSegment.useMutation();
 
   const total = segments?.length || 0;
 
@@ -317,6 +349,46 @@ export default function SummaryPresentation() {
     return () => window.removeEventListener("keydown", onKey);
   }, [goNext, goPrev, jobId, navigate]);
 
+  // 語言切換時自動翻譯所有段落
+  useEffect(() => {
+    if (targetLang === "original" || !segments || segments.length === 0) return;
+
+    const translateAll = async () => {
+      setTranslating(true);
+      try {
+        for (const seg of segments) {
+          if (translations[seg.id]) continue;
+          try {
+            const result = await translateSegmentMutation.mutateAsync({
+              segmentId: seg.id,
+              targetLang,
+            });
+            setTranslations(prev => ({
+              ...prev,
+              [seg.id]: {
+                title: result.translatedTitle,
+                summary: result.translatedSummary,
+                structured: result.translatedSummaryStructured,
+              },
+            }));
+          } catch {
+            // Skip failed segments
+          }
+        }
+      } finally {
+        setTranslating(false);
+      }
+    };
+
+    translateAll();
+  }, [targetLang, segments?.length]);
+
+  // 切換語言時清除快取
+  const handleLanguageChange = (lang: string) => {
+    setTargetLang(lang);
+    setTranslations({});
+  };
+
   if (isLoading) {
     return (
       <div className="fixed inset-0 bg-background flex items-center justify-center">
@@ -350,6 +422,7 @@ export default function SummaryPresentation() {
             index={i}
             total={total}
             isActive={i === currentIndex}
+            translated={translations[seg.id] || null}
           />
         ))}
       </div>
@@ -359,14 +432,34 @@ export default function SummaryPresentation() {
         <div className="text-xs text-muted-foreground truncate max-w-xs">
           {job?.originalFilename}
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-          onClick={() => navigate(`/jobs/${jobId}/result`)}
-        >
-          <X className="w-4 h-4" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* Language selector */}
+          <div className="flex items-center gap-1.5 bg-background/80 backdrop-blur-sm rounded-md border border-border px-2 py-1">
+            <Globe className="w-3 h-3 text-muted-foreground" />
+            <Select value={targetLang} onValueChange={handleLanguageChange}>
+              <SelectTrigger className="w-[120px] h-6 text-xs border-none shadow-none p-0 focus:ring-0">
+                <SelectValue placeholder="語言" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="original">原文</SelectItem>
+                {languages?.map((lang) => (
+                  <SelectItem key={lang.code} value={lang.code}>
+                    {lang.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {translating && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+            onClick={() => navigate(`/jobs/${jobId}/result`)}
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Bottom controls */}

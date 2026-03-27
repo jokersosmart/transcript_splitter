@@ -15,6 +15,13 @@
       "when": 1774615643632,
       "tag": "0001_confused_mockingbird",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1774618442411,
+      "tag": "0002_clever_dreaming_celestial",
+      "breakpoints": true
     }
   ]
 }
