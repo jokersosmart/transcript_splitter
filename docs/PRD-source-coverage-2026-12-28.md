@@ -27,3 +27,11 @@ Two product-review rounds distinguished exact range integrity from summary quali
 2. Preserve text chunk separators without inventing final newline.
 3. Add deterministic unit and job-entrypoint regression tests.
 4. Document implementation, limits, product rationale and remaining gates here.
+
+## Follow-up: real browser and mobile result viewport
+
+Chromium 158.0.8127.0, actual built React application; no external network, all API calls intercepted with synthetic responses. The fixture uploads 22-code-unit normalized text (original CRLF, short heading/conclusion, Unicode, spaces and final newline), auto-navigates status→result, compares exact rendered text and verifies downloaded segment bytes. The original result layout measured 420px scroll width on a 390px viewport because the download control exceeded the header. Stacking/wrapping the header actions and allowing long filenames to wrap fixes this. After the patch, real 320/390/1280px viewports all match scrollWidth, a 120-character filename wraps, exact displayed text and segment download match, zero page exceptions in each, eight mocked API calls and two blocked external requests per run. TypeScript and 43/43 Vitest tests rerun after UI patch; Vite build passes.
+
+Reproduce using available Playwright and Chromium: build with local testing-only OAuth/analytics placeholders (e.g. VITE_OAUTH_PORTAL_URL=https://example.invalid, VITE_APP_ID=synthetic, VITE_ANALYTICS_ENDPOINT=https://analytics.example.invalid, VITE_ANALYTICS_WEBSITE_ID=synthetic); no external requests are allowed by browser route. Run `node qa/source-coverage-browser.cjs` from repo root, optionally set `PLAYWRIGHT_MODULE`, `CHROMIUM_EXECUTABLE_PATH`, `CHROMIUM_EXTRA_ARGS_JSON`, `VIEWPORT_WIDTH`, `LONG_FILENAME`, `SPLIT_PUBLIC`. No permanent dependencies, secrets, or deployment.
+
+The first browser attempt reported a script parse error caused by absent analytics build placeholders and mock fallback HTML; retest used the explicit synthetic external URL, blocked external request. This does not certify production configuration. It is true browser/UI testing with mock responses, not end-to-end database/S3 persistence or real LLM. Draft still awaits the latter relevant service integration checks.
