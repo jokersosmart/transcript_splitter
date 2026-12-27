@@ -45,21 +45,23 @@ export async function parseFile(buffer: Buffer, mimeType: string, filename: stri
  * 將大型文本分塊，每塊約 maxChars 字元，以換行為分割點
  */
 export function chunkText(text: string, maxChars: number = 80000): string[] {
+  if (!Number.isSafeInteger(maxChars) || maxChars <= 0) throw new RangeError("maxChars must be a positive integer");
   if (text.length <= maxChars) return [text];
 
+  // Match the actual line separators instead of reconstructing them. In
+  // particular, preserve the final newline (or its absence) and blank lines.
   const chunks: string[] = [];
-  const lines = text.split("\n");
   let current = "";
-  let currentStart = 0;
-
-  for (const line of lines) {
-    if (current.length + line.length + 1 > maxChars && current.length > 0) {
+  const linePattern = /[^\n]*\n|[^\n]+$/g;
+  let match: RegExpExecArray | null;
+  while ((match = linePattern.exec(text)) !== null) {
+    const piece = match[0];
+    if (current.length > 0 && current.length + piece.length > maxChars) {
       chunks.push(current);
-      current = line + "\n";
-    } else {
-      current += line + "\n";
+      current = "";
     }
+    current += piece;
   }
-  if (current.trim()) chunks.push(current);
+  if (current.length > 0) chunks.push(current);
   return chunks;
 }
