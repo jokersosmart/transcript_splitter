@@ -200,45 +200,54 @@ function splitOversizedSegment(seg: {
   let partIndex = 1;
   let lineOffset = seg.startLine;
 
-  const isSemanticBreak = (line: string) => {
-    const t = line.trim();
-    return t.length === 0 || /[。！？!?]$/.test(t);
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const shouldCut =
-      currentChars + line.length > MAX_SEGMENT_CHARS &&
-      currentLines.length > 0 &&
-      (isSemanticBreak(lines[i - 1] || "") || currentChars > MAX_SEGMENT_CHARS * 1.1);
-
-    if (shouldCut) {
-      result.push({
-        title: `${seg.title}（第 ${partIndex} 部分）`,
-        startLine: lineOffset,
-        endLine: lineOffset + currentLines.length - 1,
-        content: currentLines.join("\n"),
-      });
-      lineOffset += currentLines.length;
-      partIndex++;
-      currentLines = [line];
-      currentChars = line.length;
-    } else {
-      currentLines.push(line);
-      currentChars += line.length + 1;
-    }
-  }
-
-  if (currentLines.length > 0) {
+  const flush = () => {
+    if (!currentLines.length) return;
     result.push({
-      title: `${seg.title}（第 ${partIndex} 部分）`,
+      title: `${seg.title}（第 ${partIndex++} 部分）`,
       startLine: lineOffset,
       endLine: lineOffset + currentLines.length - 1,
       content: currentLines.join("\n"),
     });
-  }
+    lineOffset += currentLines.length;
+    currentLines = [];
+    currentChars = 0;
+  };
 
+  for (const line of lines) {
+    // Existing stored ranges are line-based. Splitting within an individual line
+    // would invent ambiguous ranges; fail rather than silently exceed the limit.
+    if (line.length > MAX_SEGMENT_CHARS) {
+      throw new Error("單行超過 30 分鐘估算上限，無法保留精確行號；請保留原稿，另提供已在適當位置換行的副本");
+    }
+    const nextChars = currentChars + (currentLines.length ? 1 : 0) + line.length;
+    if (currentLines.length && nextChars > MAX_SEGMENT_CHARS) flush();
+    currentChars += (currentLines.length ? 1 : 0) + line.length;
+    currentLines.push(line);
+  }
+  flush();
   return result;
+}
+
+function verifySourceCoverage(
+  lines: string[],
+  segments: Array<{ startLine: number; endLine: number; content: string }>
+): void {
+  let nextLine = 1;
+  for (const segment of segments) {
+    if (
+      segment.startLine !== nextLine ||
+      segment.endLine < segment.startLine ||
+      segment.endLine > lines.length ||
+      segment.content !== lines.slice(segment.startLine - 1, segment.endLine).join("\n") ||
+      segment.content.length > MAX_SEGMENT_CHARS
+    ) {
+      throw new Error("逐字稿切割驗證失敗：來源行號或文字不一致");
+    }
+    nextLine = segment.endLine + 1;
+  }
+  if (nextLine !== lines.length + 1) {
+    throw new Error("逐字稿切割驗證失敗：來源行未完整保留");
+  }
 }
 
 function mergeShortSegments(
@@ -251,7 +260,7 @@ function mergeShortSegments(
     if (seg.content.length < MIN_SEGMENT_CHARS && result.length > 0) {
       const prev = result[result.length - 1];
       const combined = prev.content + "\n" + seg.content;
-      if (combined.length <= MAX_SEGMENT_CHARS * 1.2) {
+      if (combined.length <= MAX_SEGMENT_CHARS) {
         result[result.length - 1] = {
           title: prev.title,
           startLine: prev.startLine,
@@ -325,6 +334,7 @@ export async function analyzeAndSegment(
 ): Promise<TopicSegment[]> {
   await onProgress(10, "正在預處理文本...");
 
+  if (!text.trim()) throw new Error("逐字稿沒有可分析的文字");
   const allLines = text.split("\n");
   const totalLines = allLines.length;
 
@@ -375,16 +385,16 @@ export async function analyzeAndSegment(
     const start = sortedBoundaries[i];
     const end = i + 1 < sortedBoundaries.length ? sortedBoundaries[i + 1] - 1 : totalLines - 1;
     const segLines = allLines.slice(start, end + 1);
-    const content = segLines.join("\n").trim();
+    const content = segLines.join("\n");
 
-    if (content.length > 50) {
-      rawSegments.push({
-        title: `段落 ${rawSegments.length + 1}`,
-        startLine: start + 1,
-        endLine: end + 1,
-        content,
-      });
-    }
+    // A short boundary may contain a heading, question or concluding decision.
+    // Keep every line; merge small slices later without discarding their content.
+    rawSegments.push({
+      title: `段落 ${rawSegments.length + 1}`,
+      startLine: start + 1,
+      endLine: end + 1,
+      content,
+    });
   }
 
   await onProgress(40, `提取到 ${rawSegments.length} 個原始段落，正在合併過短段落...`);
@@ -400,6 +410,8 @@ export async function analyzeAndSegment(
     finalBoundaries.push(...splitOversizedSegment(seg));
   }
 
+  verifySourceCoverage(allLines, finalBoundaries);
+
   await onProgress(50, `最終共 ${finalBoundaries.length} 個段落，開始 AI 命名與摘要生成...`);
 
   // Step 7: AI 為每段命名 + 生成結構化摘要
@@ -409,6 +421,20 @@ export async function analyzeAndSegment(
     const seg = finalBoundaries[i];
     const progressBase = 50 + Math.floor((i / finalBoundaries.length) * 40);
     const estimatedMins = estimateMinutes(seg.content);
+    if (!seg.content.trim()) {
+      finalSegments.push({
+        order: i + 1,
+        title: "空白行（保留原文）",
+        content: seg.content,
+        summary: "",
+        summaryStructured: null,
+        startLine: seg.startLine,
+        endLine: seg.endLine,
+        charCount: seg.content.length,
+        estimatedMinutes: estimatedMins,
+      });
+      continue;
+    }
 
     // 7a: 命名
     await onProgress(progressBase, `正在為第 ${i + 1}/${finalBoundaries.length} 段命名...`);
@@ -424,8 +450,7 @@ export async function analyzeAndSegment(
     let summaryStructured: string | null = null;
 
     try {
-      const contentForSummary =
-        seg.content.length > 8000 ? seg.content.substring(0, 8000) + "\n...(內容已截斷)" : seg.content;
+      const contentForSummary = seg.content;
 
       const summaryResponse = await invokeLLM({
         messages: [
