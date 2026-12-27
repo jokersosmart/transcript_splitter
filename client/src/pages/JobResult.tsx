@@ -226,20 +226,20 @@ export default function JobResult() {
               歷史記錄
             </button>
           </Link>
-          <div className="flex items-start justify-between gap-4">
-            <div>
+          <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
+            <div className="min-w-0 w-full">
               <h1 className="text-xl font-semibold tracking-tight mb-1 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-muted-foreground" />
-                {job.originalFilename}
+                <FileText className="w-5 h-5 text-muted-foreground shrink-0" />
+                <span className="min-w-0 break-all">{job.originalFilename}</span>
               </h1>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span>{segments?.length || 0} 個主題段落</span>
                 {job.completedAt && (
                   <span>{new Date(job.completedAt).toLocaleString()}</span>
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Link href={`/jobs/${jobId}/presentation${isTranslationMode ? `?lang=${targetLang}` : ""}`}>
                 <Button size="sm" className="gap-1.5 shrink-0">
                   <Presentation className="w-3.5 h-3.5" />
